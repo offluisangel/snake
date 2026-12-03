@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod audio;
 mod controller;
 mod player;
@@ -15,13 +17,14 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use theme::Theme;
+#[cfg(target_os = "linux")]
+use winit::platform::wayland::{EventLoopBuilderExtWayland, WindowAttributesExtWayland};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
     event::{ElementState, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, NamedKey},
-    platform::wayland::{EventLoopBuilderExtWayland, WindowAttributesExtWayland},
     window::{Window, WindowId},
 };
 
@@ -280,9 +283,10 @@ impl Display {
     fn new(event_loop: &ActiveEventLoop) -> Result<Self, Box<dyn Error>> {
         let attributes = Window::default_attributes()
             .with_title("Omarchy Snake")
-            .with_name("omarchy-snake", "omarchy-snake")
             .with_inner_size(LogicalSize::new(600, 640))
             .with_min_inner_size(LogicalSize::new(224, 252));
+        #[cfg(target_os = "linux")]
+        let attributes = attributes.with_name("omarchy-snake", "omarchy-snake");
         let window = Arc::new(event_loop.create_window(attributes)?);
         let context = softbuffer::Context::new(window.clone())?;
         let surface = softbuffer::Surface::new(&context, window.clone())?;
@@ -327,7 +331,7 @@ struct App {
     session: Session,
     controller: Option<Controller>,
     theme: Theme,
-    theme_deadline: Instant,
+    theme_deadline: Option<Instant>,
     display: Option<Display>,
     error: Option<Box<dyn Error>>,
 }
@@ -432,31 +436,38 @@ impl ApplicationHandler for App {
         if redraw {
             self.redraw();
         }
-        if now >= self.theme_deadline {
-            self.theme_deadline = now + THEME_INTERVAL;
+        if self.theme_deadline.is_some_and(|deadline| now >= deadline) {
+            self.theme_deadline = Some(now + THEME_INTERVAL);
             if self.theme.reload() {
                 self.redraw();
             }
         }
-        let deadline = if self.session.focused && self.controller.is_some() {
-            self.theme_deadline.min(now + CONTROLLER_WAKEUP)
+        let next_input = if self.session.focused && self.controller.is_some() {
+            Some(now + CONTROLLER_WAKEUP)
         } else if self.session.game.phase() == Phase::Running {
-            self.theme_deadline.min(now + SIMULATION_WAKEUP)
+            Some(now + SIMULATION_WAKEUP)
         } else {
-            self.theme_deadline
+            None
         };
-        event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
+        let deadline = self.theme_deadline.into_iter().chain(next_input).min();
+        event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let event_loop = EventLoop::builder().with_wayland().build()?;
+    let mut builder = EventLoop::builder();
+    #[cfg(target_os = "linux")]
+    builder.with_wayland();
+    let event_loop = builder.build()?;
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos() as u64;
     let state_path = player::user_state_path();
     if state_path.is_none() {
+        #[cfg(windows)]
+        eprintln!("Omarchy Snake: player state unavailable: no absolute LOCALAPPDATA");
+        #[cfg(not(windows))]
         eprintln!("Omarchy Snake: player state unavailable: no absolute XDG_STATE_HOME or HOME");
     }
     let player = Player::load(state_path);
@@ -473,7 +484,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         }),
         theme: Theme::new(theme::active_path()),
-        theme_deadline: now + THEME_INTERVAL,
+        theme_deadline: if cfg!(windows) {
+            None
+        } else {
+            Some(now + THEME_INTERVAL)
+        },
         display: None,
         error: None,
     };

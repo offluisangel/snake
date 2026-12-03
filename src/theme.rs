@@ -1,4 +1,6 @@
-use std::{env, fs, path::PathBuf};
+#[cfg(not(windows))]
+use std::env;
+use std::{fs, path::PathBuf};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Palette {
@@ -81,6 +83,7 @@ fn hex_color(value: &str) -> Option<u32> {
     }
 }
 
+#[cfg(not(windows))]
 pub fn active_path() -> Option<PathBuf> {
     let absolute_env = |name| {
         env::var_os(name)
@@ -90,6 +93,11 @@ pub fn active_path() -> Option<PathBuf> {
     let state = absolute_env("XDG_STATE_HOME")
         .or_else(|| Some(absolute_env("HOME")?.join(".local/state")))?;
     Some(state.join("omarchy/current/theme/colors.toml"))
+}
+
+#[cfg(windows)]
+pub fn active_path() -> Option<PathBuf> {
+    None
 }
 
 pub struct Theme {
@@ -127,6 +135,14 @@ impl Theme {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_uses_the_default_palette_without_a_theme_path() {
+        assert_eq!(active_path(), None);
+        assert_eq!(Theme::new(active_path()).palette, Palette::default());
+    }
 
     #[test]
     fn reads_palette_variants_and_keeps_defaults_for_invalid_values() {

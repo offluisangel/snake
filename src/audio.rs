@@ -1,3 +1,4 @@
+#[cfg(not(windows))]
 use std::{
     io::{self, Write},
     process::{Child, Command, Stdio},
@@ -23,12 +24,14 @@ pub enum AudioEvent {
     Stop,
 }
 
+#[cfg(not(windows))]
 pub struct Audio {
     queue: Option<SyncSender<(u64, Cue)>>,
     generation: Arc<AtomicU64>,
     worker: Option<JoinHandle<()>>,
 }
 
+#[cfg(not(windows))]
 impl Audio {
     pub fn new() -> io::Result<Self> {
         let (queue, pending) = mpsc::sync_channel(4);
@@ -70,6 +73,7 @@ impl Audio {
     }
 }
 
+#[cfg(not(windows))]
 impl Drop for Audio {
     fn drop(&mut self) {
         self.handle(AudioEvent::Stop);
@@ -81,6 +85,7 @@ impl Drop for Audio {
     }
 }
 
+#[cfg(not(windows))]
 fn play(cue: Cue, cancelled: impl Fn() -> bool) -> io::Result<()> {
     let mut child = Command::new("pw-play")
         .args(["--media-role", "Game", "--latency=20ms", "-"])
@@ -96,6 +101,7 @@ fn play(cue: Cue, cancelled: impl Fn() -> bool) -> io::Result<()> {
     if cancelled() { Ok(()) } else { result }
 }
 
+#[cfg(not(windows))]
 fn stream(child: &mut Child, cue: Cue, cancelled: impl Fn() -> bool) -> io::Result<()> {
     let wav = wave(cue);
 
@@ -116,6 +122,59 @@ fn stream(child: &mut Child, cue: Cue, cancelled: impl Fn() -> bool) -> io::Resu
     }
     Ok(())
 }
+
+#[cfg(windows)]
+mod native {
+    use std::{ffi::c_void, io, ptr};
+
+    use super::{AudioEvent, wave};
+
+    const SND_ASYNC: u32 = 0x0001;
+    const SND_NODEFAULT: u32 = 0x0002;
+    const SND_MEMORY: u32 = 0x0004;
+
+    #[link(name = "winmm")]
+    unsafe extern "system" {
+        fn PlaySoundW(sound: *const u16, module: *mut c_void, flags: u32) -> i32;
+    }
+
+    pub struct Audio;
+
+    impl Audio {
+        pub fn new() -> io::Result<Self> {
+            Ok(Self)
+        }
+
+        pub fn handle(&self, event: AudioEvent) {
+            match event {
+                AudioEvent::Play(cue) => {
+                    let ok = unsafe {
+                        PlaySoundW(
+                            wave(cue).as_ptr().cast(),
+                            ptr::null_mut(),
+                            SND_ASYNC | SND_NODEFAULT | SND_MEMORY,
+                        )
+                    };
+                    if ok == 0 {
+                        eprintln!("Omarchy Snake: could not play {cue:?}");
+                    }
+                }
+                AudioEvent::Stop => {
+                    unsafe { PlaySoundW(ptr::null(), ptr::null_mut(), 0) };
+                }
+            }
+        }
+    }
+
+    impl Drop for Audio {
+        fn drop(&mut self) {
+            self.handle(AudioEvent::Stop);
+        }
+    }
+}
+
+#[cfg(windows)]
+pub use native::Audio;
 
 fn wave(cue: Cue) -> &'static [u8] {
     match cue {

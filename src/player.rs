@@ -3,14 +3,15 @@ use std::{
     env,
     fs::{self, OpenOptions},
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
 
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Preferences {
-    // The original `best` entry remains the Normal record.
     pub best: u32,
     pub muted: bool,
     easy_best: u32,
@@ -28,6 +29,7 @@ impl Preferences {
     }
 }
 
+#[cfg(not(windows))]
 fn state_path(state_home: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
     let root = state_home
         .filter(|path| path.is_absolute())
@@ -35,6 +37,18 @@ fn state_path(state_home: Option<PathBuf>, home: Option<PathBuf>) -> Option<Path
     Some(root.join("omarchy-snake/player-state"))
 }
 
+#[cfg(windows)]
+fn state_path(local_app_data: Option<PathBuf>) -> Option<PathBuf> {
+    let root = local_app_data.filter(|path| path.is_absolute())?;
+    Some(root.join("omarchy-snake").join("player-state"))
+}
+
+#[cfg(windows)]
+pub fn user_state_path() -> Option<PathBuf> {
+    state_path(env::var_os("LOCALAPPDATA").map(PathBuf::from))
+}
+
+#[cfg(not(windows))]
 pub fn user_state_path() -> Option<PathBuf> {
     state_path(
         env::var_os("XDG_STATE_HOME").map(PathBuf::from),
@@ -137,12 +151,11 @@ fn save_atomically(path: &Path, preferences: Preferences) -> io::Result<()> {
     let (temp, mut file) = loop {
         let serial = NEXT.fetch_add(1, Ordering::Relaxed);
         let temp = dir.join(format!(".player-state-{}-{serial}", std::process::id()));
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&temp)
-        {
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        match options.open(&temp) {
             Ok(file) => break (temp, file),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
@@ -200,6 +213,19 @@ pub(crate) mod tests {
         }
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn state_path_requires_an_absolute_local_app_data_root() {
+        let root = PathBuf::from(r"C:\Users\test\AppData\Local");
+        assert_eq!(
+            state_path(Some(root.clone())),
+            Some(root.join(r"omarchy-snake\player-state"))
+        );
+        assert_eq!(state_path(None), None);
+        assert_eq!(state_path(Some("relative".into())), None);
+    }
+
+    #[cfg(not(windows))]
     #[test]
     fn state_path_uses_only_absolute_user_local_roots() {
         let home = || Some(PathBuf::from("/home/test"));
