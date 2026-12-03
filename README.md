@@ -1,18 +1,14 @@
 # Omarchy Snake
 
-Snake for Omarchy. Fill the 16 × 16 board without running into yourself. The game follows your Omarchy theme as it changes and saves a local high score for each difficulty.
+Snake for Omarchy, adapted to run natively on Windows 11 x64. Fill the 16 × 16 board without running into yourself. The game saves a local high score for each difficulty.
 
 ![Omarchy Snake ready to play, with the board, high score, and keyboard shortcuts visible](./assets/omarchy-snake.png)
 
 ## Install and play
 
-**Omarchy or Arch Linux with Wayland (x86_64).** Run this command from any directory. No Rust toolchain or source checkout required.
+**Windows 11 x64.** When a verified Windows build is available on the [Releases page](https://github.com/offluisangel/snake/releases), download `omarchy-snake.exe` and open it from File Explorer. You do not need Rust or WSL to run that build.
 
-```bash
-( pkg=$(mktemp --suffix=.pkg.tar.zst) || exit; trap 'rm -f -- "$pkg"' EXIT; curl -fL -o "$pkg" https://github.com/offluisangel/snake/releases/download/v0.3.0/omarchy-snake-0.3.0-1-x86_64.pkg.tar.zst && printf '%s  %s\n' 63ed847e4a54e08858ea73b211c2ad9e26fe838c983856d41fefd311e677e39a "$pkg" | sha256sum -c - && sudo pacman -U "$pkg" )
-```
-
-The command downloads and verifies the [v0.3.0 package](https://github.com/offluisangel/snake/releases/tag/v0.3.0). Confirm the installation when `pacman` prompts you, then open **Omarchy Snake** from **Apps** or run `omarchy-snake`.
+The game uses its default palette on Windows and saves high scores and mute settings to `%LOCALAPPDATA%\omarchy-snake\player-state`. For Linux and live Omarchy themes, use the [`main` branch](https://github.com/offluisangel/snake/tree/main).
 
 | Key | Action |
 | --- | --- |
@@ -31,14 +27,3 @@ You can also play with a controller. The hints show the controls relevant to the
 | Right face button (Xbox B / PlayStation Circle) | Start, pause, resume, or play again |
 | Left face button (Xbox X / PlayStation Square) | Toggle sound effects |
 | Select (also labeled Back, View, or Share on some controllers) | Quit |
-
-To uninstall, run `sudo pacman -R omarchy-snake`.
-
-## Run and test from source
-
-With Rust, Cargo, `pkg-config`, and `libudev` installed, run these commands from the repository root:
-
-```bash
-cargo run --locked --release  # Launch the game
-cargo test --locked           # Run the tests
-```
