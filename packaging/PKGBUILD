@@ -1,0 +1,43 @@
+pkgname=omarchy-snake
+pkgver=0.3.1
+pkgrel=1
+pkgdesc='A Snake game with keyboard and controller support for Omarchy and Wayland'
+arch=('x86_64')
+url='https://github.com/offluisangel/snake'
+depends=('glibc' 'libgcc' 'wayland' 'libxkbcommon' 'systemd-libs')
+makedepends=('cargo' 'pkgconf')
+optdepends=('pipewire-audio: retro sound effects via pw-play')
+options=('!debug')
+source=("$pkgname.desktop" "$pkgname.svg")
+sha256sums=('d02df57d58ca4adee853b6df5b0899e0bdf9dbeb935a0b9853864a40453dd469'
+            '67b186cff2ae3fb97b2af57ef5bd0847bf564256db9668be2b872f17fe5f4204')
+
+# Run makepkg from packaging/ in a complete checkout of Snake.
+prepare() {
+  local id cargo_version
+  id=$(cargo pkgid --locked --manifest-path "$startdir/../Cargo.toml") || return 1
+  cargo_version=${id##*[@#]}
+  if [[ $cargo_version != "$pkgver" ]]; then
+    printf 'Version mismatch: PKGBUILD expects %s but Cargo identifies %s\n' \
+      "$pkgver" "$cargo_version" >&2
+    return 1
+  fi
+}
+
+build() {
+  cargo build --locked --release --bin "$pkgname" \
+    --manifest-path "$startdir/../Cargo.toml" --target-dir "$srcdir/target"
+}
+
+check() {
+  cargo test --locked --release \
+    --manifest-path "$startdir/../Cargo.toml" --target-dir "$srcdir/target"
+}
+
+package() {
+  install -Dm755 "$srcdir/target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
+  install -Dm644 "$srcdir/$pkgname.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
+  install -Dm644 "$srcdir/$pkgname.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/$pkgname.svg"
+  install -Dm644 "$startdir/../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$startdir/../README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

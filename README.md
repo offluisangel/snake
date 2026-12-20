@@ -48,6 +48,10 @@ cargo run --locked --release  # Launch the game
 cargo test --locked           # Run the tests
 ```
 
+## Build the Arch package
+
+On x86_64 Arch or Omarchy, check out the revision you want to package, install `base-devel`, `cargo`, and `pkgconf`, then run `cd packaging && makepkg --syncdeps`. The recipe checks the version, builds and tests the game, and writes a `.pkg.tar.zst` file without installing it.
+
 ## License
 
 The project's own source code and documentation are available under the [MIT License](LICENSE).

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Omarchy Snake
+Comment=Play a keyboard-first game of Snake
+Exec=omarchy-snake
+Icon=omarchy-snake
+Terminal=false
+Categories=Game;ArcadeGame;
