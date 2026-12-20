@@ -47,3 +47,7 @@ With Rust, Cargo, `pkg-config`, and `libudev` installed, run these commands from
 cargo run --locked --release  # Launch the game
 cargo test --locked           # Run the tests
 ```
+
+## License
+
+The project's own source code and documentation are available under the [MIT License](LICENSE).
